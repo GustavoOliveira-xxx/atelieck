@@ -1,0 +1,84 @@
+{
+  "name": "atelie-ck",
+  "productName": "Ateliê CK",
+  "version": "1.0.0",
+  "description": "Hub pessoal de projetos para Windows",
+  "author": "Gustavo Oliveira dos Santos",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "dist/main/index.cjs",
+  "scripts": {
+    "compilar": "node tools/compilar.mjs",
+    "verificar": "tsc -p .",
+    "iniciar": "npm run compilar && electron .",
+    "testar": "npm run compilar && node --test --test-concurrency=2 tests/*.test.mjs",
+    "medir": "npm run compilar && node tests/medir.mjs",
+    "instalador": "npm run compilar && electron-builder --win nsis --x64 --publish never",
+    "ativos": "node tools/ativos.mjs",
+    "marca": "node tools/marca.mjs"
+  },
+  "build": {
+    "appId": "br.com.gustavo.atelieck",
+    "productName": "Ateliê CK",
+    "copyright": "Gustavo Oliveira dos Santos",
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ],
+    "directories": {
+      "output": "instalador"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "asar": true,
+    "win": {
+      "target": "nsis",
+      "icon": "assets/marca/icone.ico",
+      "executableName": "AtelieCK",
+      "artifactName": "AtelieCK-Instalador-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "language": "1046",
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Ateliê CK",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    }
+  },
+  "devDependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/chakra-petch": "^5.3.1",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-image": "^3.35.3",
+    "@tiptap/markdown": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "pdfjs-dist": "^6.5.438",
+    "playwright": "1.56",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2"
+  }
+}

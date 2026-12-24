@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { choose, indexed, light, opened, place, quit, serve, settled, start, temporary, until, watchOpen } from './apoio.mjs'
+
+export async function flow(motion) {
+  const data = temporary('fluxo')
+  const root = temporary('raiz')
+  const folder = join(root, 'Vitral')
+  mkdirSync(join(folder, 'docs'), { recursive: true })
+  writeFileSync(join(folder, 'README.md'), '# Vitral\n')
+  writeFileSync(join(folder, 'docs', 'plano.md'), '# Plano\n\nCores translúcidas.\n')
+  const server = await serve('<title>Vitral ao vivo</title><body style="background:#246"><h1>Vitral</h1></body>')
+  let session = await start(data)
+  try {
+    let { app, page, call } = session
+    await light(call, { motion })
+    await choose(app, root)
+    await page.getByRole('button', { name: 'Importar pastas' }).click()
+    await page.getByRole('button', { name: 'Escolher pasta raiz' }).click()
+    await page.getByRole('button', { name: /^Confirmar 1/ }).click()
+    const [project] = await until(async () => (await call('projects')).length === 1 && call('projects'), 'projeto importado')
+    await indexed(call)
+
+    await page.getByRole('button', { name: 'Capturar ideia' }).click()
+    const quick = app.windows().find((window) => window.url().endsWith('#captura'))
+    await quick.locator('.texto').click()
+    await quick.keyboard.type('Vidro lunissolar na fachada')
+    await quick.keyboard.press('Control+Enter')
+    const idea = await until(async () => (await call('notes', { inbox: true }))[0], 'ideia na caixa de entrada')
+    assert.equal(idea.type, 'ideia')
+
+    await page.getByRole('button', { name: /Vidro lunissolar/ }).first().click()
+    await page.getByLabel('Tipo', { exact: true }).selectOption('decisao')
+    await page.locator('.nota').getByLabel('Projeto', { exact: true }).selectOption(project.id)
+    await until(async () => (await call('note', idea.id)).projectId === project.id && (await call('note', idea.id)).type === 'decisao', 'decisão atribuída ao projeto')
+    await page.getByRole('button', { name: 'Vincular', exact: true }).click()
+    await page.getByLabel('Procurar item').fill('plano')
+    await page.getByLabel('Relação').selectOption('registrada em')
+    await page.locator('dialog').getByRole('button', { name: /plano\.md/ }).click()
+    await until(async () => (await call('note', idea.id)).links.length === 1, 'vínculo com arquivo')
+    await quit(app)
+
+    session = await start(data)
+    ;({ app, page, call } = session)
+    await watchOpen(app)
+    await page.locator('.trilho').getByRole('button', { name: 'Busca' }).click()
+    await page.locator('.campo-busca').fill('lunissolar')
+    await page.locator('.resultado').first().click()
+    assert.deepEqual(await place(page), { to: 'nota', id: idea.id })
+    await page.getByRole('button', { name: 'Mapa', exact: true }).last().click()
+    await page.locator('.painel.mapa .lista').getByRole('button', { name: /plano\.md/ }).click()
+    await page.getByRole('button', { name: 'Abrir original' }).click()
+    await until(async () => (await opened(app)).length, 'arquivo original aberto')
+    assert.deepEqual(await opened(app), [join(folder, 'docs', 'plano.md')])
+
+    await page.locator('.trilho').getByRole('button', { name: 'Navegador' }).click()
+    await page.locator('.endereco').getByLabel('Projeto').selectOption(project.id)
+    await page.getByLabel('Endereço').fill(`localhost:${server.port}`)
+    await page.keyboard.press('Enter')
+    await page.getByRole('tab', { name: /Vitral ao vivo/ }).waitFor()
+    await page.getByRole('button', { name: 'Criar tarefa' }).click()
+    await page.getByLabel('O que precisa ser feito').fill('Ajustar o contraste do vitral')
+    await page.locator('dialog').getByRole('button', { name: 'Criar tarefa' }).click()
+    const task = await until(async () => (await call('tasks', project.id)).find((item) => item.attachments.length), 'tarefa com captura')
+    assert.match(task.url, new RegExp(`^http://localhost:${server.port}`))
+
+    await page.locator('.trilho').getByRole('button', { name: 'Tarefas' }).click()
+    await page.getByRole('button', { name: 'Concluir Ajustar o contraste do vitral' }).click()
+    await until(async () => (await call('task', task.id)).cat === 'fim', 'tarefa concluída')
+
+    await page.locator('.trilho').getByRole('button', { name: 'Projetos' }).click()
+    await page.locator('.ficha').first().click()
+    await page.getByRole('button', { name: 'Registrar o dia' }).click()
+    await page.getByText('Concluído hoje').waitFor()
+    await page.locator('.dia .texto').click()
+    await page.keyboard.type('Fachada decidida e contraste ajustado')
+    await page.getByRole('button', { name: 'Encerrar o dia' }).click()
+    await page.getByText('Dia registrado').waitFor()
+    await until(async () => (await place(page)).to === 'painel', 'retorno ao painel')
+    if (motion === 'reduzido') assert.equal((await page.evaluate(() => window.atelie.scene.inspect())).travelling, false)
+    else await settled(page)
+    assert.deepEqual(session.errors, [])
+    await quit(app)
+
+    session = await start(data)
+    ;({ app, page, call } = session)
+    const note = await call('note', idea.id)
+    assert.deepEqual([note.type, note.projectId, note.links[0].title, note.links[0].relation], ['decisao', project.id, 'plano.md', 'registrada em'])
+    assert.equal((await call('task', task.id)).cat, 'fim')
+    assert.equal((await call('task', task.id)).attachments.length, 1)
+    assert.match((await call('notes', { projectId: project.id, types: ['diario'] }))[0].text, /Fachada decidida/)
+    assert.equal((await call('tabs')).tabs.length, 1)
+  } finally {
+    await quit(session.app)
+    await server.close()
+  }
+}
